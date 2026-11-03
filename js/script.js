@@ -1,11 +1,22 @@
 (function () {
   'use strict';
 
+  document.documentElement.classList.add('js');
+
   var WA = 'https://wa.me/553192980064';
 
   // ===== Ano do rodapé =====
   var year = document.getElementById('year');
   if (year) year.textContent = new Date().getFullYear();
+
+  // ===== Header: sombra ao rolar =====
+  var header = document.getElementById('header');
+  var sentinel = document.createElement('div');
+  sentinel.style.cssText = 'position:absolute;top:120px;height:1px;width:1px;';
+  document.body.prepend(sentinel);
+  new IntersectionObserver(function (entries) {
+    header.classList.toggle('is-scrolled', !entries[0].isIntersecting);
+  }).observe(sentinel);
 
   // ===== Menu mobile =====
   var toggle = document.getElementById('menuToggle');
@@ -13,140 +24,100 @@
 
   function setMenu(open) {
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
     mobileMenu.hidden = !open;
   }
-
-  toggle.addEventListener('click', function () {
-    setMenu(mobileMenu.hidden);
+  toggle.addEventListener('click', function () { setMenu(mobileMenu.hidden); });
+  mobileMenu.addEventListener('click', function (e) {
+    if (e.target.closest('a')) setMenu(false);
   });
 
-  document.querySelectorAll('[data-scroll]').forEach(function (link) {
-    link.addEventListener('click', function (e) {
-      var target = document.querySelector(link.getAttribute('href'));
-      if (!target) return;
-      e.preventDefault();
-      target.scrollIntoView({ behavior: 'smooth' });
-      setMenu(false);
-    });
+  // ===== Menu: dropdown de serviços =====
+  var ddBtn = document.getElementById('ddBtn');
+  var ddPanel = document.getElementById('ddPanel');
+
+  function setDropdown(open) {
+    ddBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    ddPanel.hidden = !open;
+  }
+  ddBtn.addEventListener('click', function () { setDropdown(ddPanel.hidden); });
+  ddPanel.addEventListener('click', function (e) {
+    if (e.target.closest('a')) setDropdown(false);
+  });
+  document.addEventListener('click', function (e) {
+    if (!ddPanel.hidden && !e.target.closest('.nav-dd')) setDropdown(false);
   });
 
-  // ===== Carrossel em loop (substitui o embla) =====
-  function Carousel(root, opts) {
-    var viewport = root.querySelector('.carousel-viewport');
-    var track = root.querySelector('.carousel-track');
-    var duration = opts.duration || 500;
-    var easing = 'cubic-bezier(0.25, 1, 0.5, 1)';
-    var busy = false;
-    var self = this;
+  // ===== Formulário de cotação → WhatsApp =====
+  var form = document.getElementById('leadForm');
 
-    function itemWidth() {
-      return track.firstElementChild.getBoundingClientRect().width;
-    }
-
-    function animateTo(x, done) {
-      busy = true;
-      track.style.transition = 'transform ' + duration + 'ms ' + easing;
-      track.style.transform = 'translate3d(' + x + 'px,0,0)';
-      var finished = false;
-      function end() {
-        if (finished) return;
-        finished = true;
-        track.removeEventListener('transitionend', end);
-        track.style.transition = 'none';
-        if (done) done();
-        busy = false;
-      }
-      track.addEventListener('transitionend', end);
-      setTimeout(end, duration + 50);
-    }
-
-    function setX(x) {
-      track.style.transition = 'none';
-      track.style.transform = 'translate3d(' + x + 'px,0,0)';
-    }
-
-    function rotateForward() {
-      track.appendChild(track.firstElementChild);
-      setX(0);
-    }
-
-    this.next = function (fromX) {
-      if (busy) return;
-      if (fromX !== undefined) setX(fromX);
-      animateTo(-itemWidth(), rotateForward);
-    };
-
-    this.prev = function (fromX) {
-      if (busy) return;
-      var w = itemWidth();
-      track.insertBefore(track.lastElementChild, track.firstElementChild);
-      setX((fromX || 0) - w);
-      void track.offsetWidth;
-      animateTo(0);
-    };
-
-    // Arrastar / swipe
-    var startX = 0, dx = 0, dragging = false;
-    this.dragged = false;
-
-    viewport.addEventListener('pointerdown', function (e) {
-      if (busy || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      dragging = true;
-      self.dragging = true;
-      self.dragged = false;
-      startX = e.clientX;
-      dx = 0;
-    });
-
-    window.addEventListener('pointermove', function (e) {
-      if (!dragging) return;
-      dx = e.clientX - startX;
-      if (Math.abs(dx) > 5) {
-        self.dragged = true;
-        setX(dx);
-      }
-    });
-
-    function release() {
-      if (!dragging) return;
-      dragging = false;
-      self.dragging = false;
-      if (dx < -50) self.next(dx);
-      else if (dx > 50) self.prev(dx);
-      else if (dx !== 0) animateTo(0);
-      setTimeout(function () { self.dragged = false; }, 0);
-    }
-    window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', release);
-
-    viewport.addEventListener('dragstart', function (e) { e.preventDefault(); });
-    viewport.addEventListener('click', function (e) {
-      if (self.dragged) { e.preventDefault(); e.stopPropagation(); }
-    }, true);
-
-    var prevBtn = root.querySelector('[data-carousel-prev]');
-    var nextBtn = root.querySelector('[data-carousel-next]');
-    if (prevBtn) prevBtn.addEventListener('click', function () { self.prev(); });
-    if (nextBtn) nextBtn.addEventListener('click', function () { self.next(); });
+  function fieldError(input, errorEl, msg) {
+    input.closest('.field').classList.toggle('has-error', !!msg);
+    input.setAttribute('aria-invalid', msg ? 'true' : 'false');
+    errorEl.textContent = msg || '';
+    return !msg;
   }
 
-  // ===== Galeria + lightbox =====
-  var galleryRoot = document.getElementById('galleryCarousel');
-  var gallery = new Carousel(galleryRoot, { duration: 500 });
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var nome = form.nome.value.trim();
+    var tel = form.telefone.value.trim();
+    var okNome = fieldError(form.nome, document.getElementById('eNome'),
+      nome ? '' : 'Informe seu nome para o consultor saber com quem fala.');
+    var okTel = fieldError(form.telefone, document.getElementById('eTel'),
+      tel.replace(/\D/g, '').length >= 10 ? '' : 'Informe um telefone com DDD, por exemplo (31) 90000-0000.');
+    if (!okNome) { form.nome.focus(); return; }
+    if (!okTel) { form.telefone.focus(); return; }
 
-  var images = Array.prototype.map.call(
-    galleryRoot.querySelectorAll('.gallery-item'),
-    function (item) {
-      var img = item.querySelector('img');
-      return { src: img.getAttribute('src'), alt: img.getAttribute('alt'), title: item.querySelector('h3').textContent };
-    }
-  );
+    var lines = [
+      'Olá! Gostaria de solicitar uma cotação.',
+      '',
+      'Nome: ' + nome,
+      form.empresa.value.trim() ? 'Empresa: ' + form.empresa.value.trim() : '',
+      'Telefone: ' + tel,
+      'Serviço: ' + form.servico.value,
+      form.mensagem.value.trim() ? 'Mensagem: ' + form.mensagem.value.trim() : ''
+    ].filter(function (l, i) { return l !== '' || i === 1; });
+    window.open(WA + '?text=' + encodeURIComponent(lines.join('\n')), '_blank', 'noopener');
+  });
 
+  // ===== Entradas ao rolar (bento + foto do consultor) =====
+  var revealEls = document.querySelectorAll('[data-rise], [data-reveal]');
+  document.querySelectorAll('[data-rise]').forEach(function (el, i) {
+    el.style.setProperty('--i', i % 4);
+  });
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-in');
+        io.unobserve(entry.target);
+      });
+    }, { threshold: 0.2 });
+    revealEls.forEach(function (el) { io.observe(el); });
+  } else {
+    revealEls.forEach(function (el) { el.classList.add('is-in'); });
+  }
+
+  // ===== Galeria: trilho + lightbox =====
+  var rail = document.getElementById('galleryRail');
+  document.querySelectorAll('[data-rail]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var item = rail.querySelector('.rail-item');
+      var step = item.getBoundingClientRect().width + 16;
+      rail.scrollBy({ left: step * parseInt(btn.getAttribute('data-rail'), 10), behavior: 'smooth' });
+    });
+  });
+
+  var cards = Array.prototype.slice.call(rail.querySelectorAll('.rail-card'));
+  var images = cards.map(function (card) {
+    var img = card.querySelector('img');
+    return { src: img.getAttribute('src'), alt: img.getAttribute('alt'), title: card.querySelector('.rail-caption').textContent };
+  });
   var lightbox = document.getElementById('lightbox');
-  var lightboxOverlay = document.getElementById('lightboxOverlay');
-  var lbImg = document.getElementById('lightboxImg');
-  var lbTitle = document.getElementById('lightboxTitle');
-  var lbCounter = document.getElementById('lightboxCounter');
+  var lbImg = document.getElementById('lbImg');
+  var lbTitle = document.getElementById('lbTitle');
+  var lbCounter = document.getElementById('lbCounter');
   var current = 0;
   var lastFocus = null;
 
@@ -157,192 +128,210 @@
     lbTitle.textContent = image.title;
     lbCounter.textContent = (current + 1) + ' / ' + images.length;
   }
-
   function openLightbox(index) {
     current = index;
     renderLightbox();
     lastFocus = document.activeElement;
     lightbox.hidden = false;
-    lightboxOverlay.hidden = false;
     document.body.classList.add('no-scroll');
     lightbox.focus();
   }
-
   function closeLightbox() {
     lightbox.hidden = true;
-    lightboxOverlay.hidden = true;
     document.body.classList.remove('no-scroll');
     if (lastFocus) lastFocus.focus();
   }
+  function step(n) { current = (current + n + images.length) % images.length; renderLightbox(); }
 
-  function nextImage() { current = (current + 1) % images.length; renderLightbox(); }
-  function previousImage() { current = (current - 1 + images.length) % images.length; renderLightbox(); }
+  cards.forEach(function (card) {
+    card.addEventListener('click', function () { openLightbox(parseInt(card.getAttribute('data-index'), 10)); });
+  });
+  document.getElementById('lbClose').addEventListener('click', closeLightbox);
+  document.getElementById('lbNext').addEventListener('click', function () { step(1); });
+  document.getElementById('lbPrev').addEventListener('click', function () { step(-1); });
+  lightbox.addEventListener('click', function (e) { if (e.target === lightbox) closeLightbox(); });
 
-  galleryRoot.querySelectorAll('.gallery-item').forEach(function (item) {
-    item.querySelector('.gallery-card').addEventListener('click', function () {
-      if (gallery.dragged) return;
-      openLightbox(parseInt(item.getAttribute('data-index'), 10));
+  // ===== Cotação: abas =====
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.quote-tab'));
+  function selectTab(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
     });
-  });
-
-  document.getElementById('lightboxClose').addEventListener('click', closeLightbox);
-  document.getElementById('lightboxNext').addEventListener('click', nextImage);
-  document.getElementById('lightboxPrev').addEventListener('click', previousImage);
-  lightboxOverlay.addEventListener('click', closeLightbox);
-
-  document.addEventListener('keydown', function (e) {
-    if (lightbox.hidden) return;
-    if (e.key === 'ArrowRight') nextImage();
-    if (e.key === 'ArrowLeft') previousImage();
-    if (e.key === 'Escape') closeLightbox();
-  });
-
-  // ===== Parceiros (autoplay 2s) =====
-  var partners = new Carousel(document.getElementById('partnersCarousel'), { duration: 400 });
-  setInterval(function () { if (!partners.dragging) partners.next(); }, 2000);
-
-  // ===== Serviços: orçamento =====
-  document.querySelectorAll('[data-quote]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var message = 'Olá! Gostaria de solicitar orçamento para o serviço: ' + btn.getAttribute('data-quote');
-      window.open(WA + '?text=' + encodeURIComponent(message), '_blank');
-    });
-  });
-
-  // ===== Planos: carrinho =====
-  var cart = [];
-  var icons = {
-    cart: document.querySelector('#cartOpen svg').outerHTML,
-    minus: document.querySelector('[data-qty-minus] svg').outerHTML,
-    plus: document.querySelector('[data-qty-plus] svg').outerHTML,
-    trash: '<svg class="lucide lucide-trash-2" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /><line x1="10" x2="10" y1="11" y2="17" /><line x1="14" x2="14" y1="11" y2="17" /></svg>'
-  };
-
-  var cartFloat = document.getElementById('cartFloat');
-  var cartBadge = document.getElementById('cartBadge');
-  var cartCount = document.getElementById('cartCount');
-  var cartBody = document.getElementById('cartBody');
-  var cartFoot = document.getElementById('cartFoot');
-  var cartDrawer = document.getElementById('cartDrawer');
-  var cartBackdrop = document.getElementById('cartBackdrop');
-
-  function totalItems() {
-    return cart.reduce(function (sum, item) { return sum + item.quantity; }, 0);
   }
+  tabs.forEach(function (tab, i) {
+    tab.tabIndex = i === 0 ? 0 : -1;
+    tab.addEventListener('click', function () { selectTab(tab); });
+    tab.addEventListener('keydown', function (e) {
+      var dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!dir) return;
+      var next = tabs[(i + dir + tabs.length) % tabs.length];
+      selectTab(next);
+      next.focus();
+    });
+  });
+
+  // ===== Cotação: lista =====
+  var quote = [];
+  var fab = document.getElementById('quoteFab');
+  var countEl = document.getElementById('quoteCount');
+  var drawer = document.getElementById('quoteDrawer');
+  var backdrop = document.getElementById('drawerBackdrop');
+  var body = document.getElementById('drawerBody');
+  var foot = document.getElementById('drawerFoot');
+  var toast = document.getElementById('toast');
+  var toastTimer;
+
+  var svg = function (paths, size) {
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+  };
+  var icons = {
+    minus: svg('<path d="M5 12h14"/>', 16),
+    plus: svg('<path d="M5 12h14"/><path d="M12 5v14"/>', 16),
+    trash: svg('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>', 18),
+    clipboard: svg('<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>', 40)
+  };
 
   function escapeHtml(s) {
     return s.replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-
-  function renderCart() {
-    var total = totalItems();
-    cartFloat.hidden = total === 0;
-    cartBadge.textContent = total;
-    cartCount.textContent = total;
-    cartFoot.hidden = cart.length === 0;
-
-    if (cart.length === 0) {
-      cartBody.innerHTML = '<div class="cart-empty">' + icons.cart + '<p>Seu carrinho está vazio</p></div>';
-      return;
-    }
-
-    cartBody.innerHTML = '<div class="cart-list">' + cart.map(function (item) {
-      return '<div class="card"><div class="cart-item">' +
-        '<div class="cart-item-top">' +
-          '<div class="cart-item-info"><h3 class="cart-item-name">' + escapeHtml(item.name) + '</h3><p class="cart-item-price">' + item.price + '</p></div>' +
-          '<button type="button" class="btn btn-ghost btn-square cart-remove" data-remove="' + item.id + '" aria-label="Remover">' + icons.trash + '</button>' +
-        '</div>' +
-        '<div class="cart-item-bottom">' +
-          '<div class="cart-item-qty">' +
-            '<button type="button" class="btn btn-outline btn-square" data-dec="' + item.id + '" aria-label="Diminuir">' + icons.minus + '</button>' +
-            '<span>' + item.quantity + '</span>' +
-            '<button type="button" class="btn btn-outline btn-square" data-inc="' + item.id + '" aria-label="Aumentar">' + icons.plus + '</button>' +
-          '</div>' +
-          '<span class="cart-item-x">' + item.quantity + 'x</span>' +
-        '</div>' +
-      '</div></div>';
-    }).join('') + '</div>';
+  function clampQty(v) {
+    v = parseInt(v, 10);
+    return isNaN(v) || v < 1 ? 1 : Math.min(v, 9999);
   }
-
-  function findItem(id) {
-    for (var i = 0; i < cart.length; i++) if (cart[i].id === id) return cart[i];
+  function findItem(name) {
+    for (var i = 0; i < quote.length; i++) if (quote[i].name === name) return quote[i];
     return null;
   }
-
-  function addToCart(item, quantity) {
-    var existing = findItem(item.id);
-    if (existing) existing.quantity += quantity;
-    else cart.push({ id: item.id, name: item.name, price: item.price, quantity: quantity });
-    renderCart();
+  function total() {
+    return quote.reduce(function (sum, item) { return sum + item.qty; }, 0);
+  }
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('is-on'); }, 2200);
   }
 
-  function removeFromCart(id) {
-    cart = cart.filter(function (item) { return item.id !== id; });
-    renderCart();
-  }
+  function render() {
+    fab.hidden = quote.length === 0;
+    countEl.textContent = total();
+    foot.hidden = quote.length === 0;
 
-  function updateQuantity(id, quantity) {
-    if (quantity <= 0) { removeFromCart(id); return; }
-    var item = findItem(id);
-    if (item) item.quantity = quantity;
-    renderCart();
-  }
-
-  document.querySelectorAll('.plan-card').forEach(function (card) {
-    var qty = 1;
-    var qtyEl = card.querySelector('[data-qty]');
-    var minus = card.querySelector('[data-qty-minus]');
-    var plus = card.querySelector('[data-qty-plus]');
-
-    function setQty(n) {
-      if (n < 1) return;
-      qty = n;
-      qtyEl.textContent = qty;
-      minus.disabled = qty <= 1;
+    if (quote.length === 0) {
+      body.innerHTML = '<div class="drawer-empty">' + icons.clipboard + '<p>Nenhum item na cotação ainda.</p></div>';
+      if (!drawer.hidden) closeDrawer();
+      return;
     }
+    body.innerHTML = '<ul class="drawer-list">' + quote.map(function (item, i) {
+      var n = escapeHtml(item.name);
+      return '<li class="ditem">' +
+        '<span class="ditem-name">' + n + '<span class="ditem-unit">' + escapeHtml(item.unit) + '</span></span>' +
+        '<span class="ditem-actions">' +
+          '<span class="stepper" role="group" aria-label="Quantidade de ' + n + '">' +
+            '<button type="button" class="stepper-btn" data-dec="' + i + '" aria-label="Diminuir">' + icons.minus + '</button>' +
+            '<input class="stepper-input" type="number" inputmode="numeric" min="1" value="' + item.qty + '" data-set="' + i + '" aria-label="Quantidade">' +
+            '<button type="button" class="stepper-btn" data-inc="' + i + '" aria-label="Aumentar">' + icons.plus + '</button>' +
+          '</span>' +
+          '<button type="button" class="icon-btn" data-remove="' + i + '" aria-label="Remover ' + n + '">' + icons.trash + '</button>' +
+        '</span>' +
+      '</li>';
+    }).join('') + '</ul>';
+  }
 
-    minus.addEventListener('click', function () { setQty(qty - 1); });
-    plus.addEventListener('click', function () { setQty(qty + 1); });
-    card.querySelector('[data-add]').addEventListener('click', function () {
-      addToCart({
-        id: parseInt(card.getAttribute('data-id'), 10),
-        name: card.getAttribute('data-name'),
-        price: card.getAttribute('data-price')
-      }, qty);
+  document.querySelectorAll('.qrow').forEach(function (row) {
+    var input = row.querySelector('.stepper-input');
+    var addBtn = row.querySelector('[data-add]');
+    var label = addBtn.querySelector('span');
+
+    row.querySelectorAll('[data-step]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        input.value = clampQty(clampQty(input.value) + parseInt(btn.getAttribute('data-step'), 10));
+      });
+    });
+    input.addEventListener('change', function () { input.value = clampQty(input.value); });
+
+    addBtn.addEventListener('click', function () {
+      var name = row.getAttribute('data-name');
+      var qty = clampQty(input.value);
+      var existing = findItem(name);
+      if (existing) existing.qty += qty;
+      else quote.push({ name: name, unit: row.getAttribute('data-unit'), qty: qty });
+      input.value = 1;
+      render();
+      addBtn.classList.add('is-added');
+      label.textContent = 'Adicionado';
+      setTimeout(function () { addBtn.classList.remove('is-added'); label.textContent = 'Adicionar'; }, 1400);
+      showToast(name + ' adicionado à cotação');
     });
   });
 
-  cartBody.addEventListener('click', function (e) {
+  body.addEventListener('click', function (e) {
     var btn = e.target.closest('button');
     if (!btn) return;
-    var id;
     if (btn.hasAttribute('data-remove')) {
-      removeFromCart(parseInt(btn.getAttribute('data-remove'), 10));
+      quote.splice(parseInt(btn.getAttribute('data-remove'), 10), 1);
     } else if (btn.hasAttribute('data-dec')) {
-      id = parseInt(btn.getAttribute('data-dec'), 10);
-      updateQuantity(id, findItem(id).quantity - 1);
+      var d = quote[parseInt(btn.getAttribute('data-dec'), 10)];
+      if (d.qty > 1) d.qty -= 1;
     } else if (btn.hasAttribute('data-inc')) {
-      id = parseInt(btn.getAttribute('data-inc'), 10);
-      updateQuantity(id, findItem(id).quantity + 1);
+      quote[parseInt(btn.getAttribute('data-inc'), 10)].qty += 1;
+    } else {
+      return;
+    }
+    render();
+  });
+  body.addEventListener('change', function (e) {
+    if (!e.target.hasAttribute('data-set')) return;
+    quote[parseInt(e.target.getAttribute('data-set'), 10)].qty = clampQty(e.target.value);
+    render();
+  });
+
+  var drawerFocus = null;
+  function openDrawer() {
+    drawerFocus = document.activeElement;
+    drawer.hidden = false;
+    backdrop.hidden = false;
+    document.body.classList.add('no-scroll');
+    drawer.focus();
+  }
+  function closeDrawer() {
+    drawer.hidden = true;
+    backdrop.hidden = true;
+    document.body.classList.remove('no-scroll');
+    if (drawerFocus && document.contains(drawerFocus) && !drawerFocus.closest('[hidden]')) drawerFocus.focus();
+  }
+
+  fab.addEventListener('click', openDrawer);
+  document.getElementById('drawerClose').addEventListener('click', closeDrawer);
+  backdrop.addEventListener('click', closeDrawer);
+  document.getElementById('quoteClear').addEventListener('click', function () { quote = []; render(); });
+  document.getElementById('quoteSend').addEventListener('click', function () {
+    var lines = quote.map(function (item) {
+      return '• ' + item.name + ': ' + item.qty + ' (' + item.unit + ')';
+    }).join('\n');
+    var message = 'Olá! Gostaria de solicitar a cotação dos seguintes itens:\n\n' + lines;
+    window.open(WA + '?text=' + encodeURIComponent(message), '_blank', 'noopener');
+  });
+
+  // ===== Teclado: Esc fecha painéis, setas na galeria =====
+  document.addEventListener('keydown', function (e) {
+    if (!lightbox.hidden) {
+      if (e.key === 'ArrowRight') step(1);
+      if (e.key === 'ArrowLeft') step(-1);
+      if (e.key === 'Escape') closeLightbox();
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (!ddPanel.hidden) { setDropdown(false); ddBtn.focus(); }
+      else if (!drawer.hidden) closeDrawer();
+      else if (!mobileMenu.hidden) { setMenu(false); toggle.focus(); }
     }
   });
 
-  function openCart() { cartDrawer.hidden = false; cartBackdrop.hidden = false; }
-  function closeCart() { cartDrawer.hidden = true; cartBackdrop.hidden = true; }
-
-  document.getElementById('cartOpen').addEventListener('click', openCart);
-  document.getElementById('cartClose').addEventListener('click', closeCart);
-  cartBackdrop.addEventListener('click', closeCart);
-  document.getElementById('cartClear').addEventListener('click', function () { cart = []; renderCart(); });
-  document.getElementById('cartSend').addEventListener('click', function () {
-    var itemsList = cart.map(function (item) {
-      return '• ' + item.name + ' - ' + item.price + ' (' + item.quantity + 'x)';
-    }).join('\n');
-    var message = 'Olá! Gostaria de contratar os seguintes serviços da Infolinx:\n\n' + itemsList;
-    window.open(WA + '?text=' + encodeURIComponent(message), '_blank');
-  });
-
-  renderCart();
+  render();
 })();
